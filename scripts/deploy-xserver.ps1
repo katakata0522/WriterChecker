@@ -26,11 +26,11 @@ $files = @(
     "index.html",
     "style.css",
     "style.min.css",
+    "style-v3.css",
     "manifest.json",
     "sw.js",
     "robots.txt",
-    "sitemap.xml",
-    "package.json"
+    "sitemap.xml"
 )
 
 $dirs = @(
@@ -39,9 +39,7 @@ $dirs = @(
     "terms",
     "icons",
     "js",
-    "vendor",
-    "tests",
-    "scripts"
+    "vendor"
 )
 
 Push-Location $ProjectDir
@@ -53,7 +51,12 @@ try {
     }
 
     $remoteTarget = "${SshUser}@${SshHost}:$RemoteDir/"
+    $quotedRemoteDir = "'" + $RemoteDir.Replace("'", "'\''") + "'"
     Write-Host "Syncing files to Xserver..."
+    & ssh -i $SshKeyPath -p $SshPort "$SshUser@$SshHost" "mkdir -p -- $quotedRemoteDir"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to prepare deployment directory on remote host."
+    }
 
     foreach ($file in $files) {
         & scp -i $SshKeyPath -P $SshPort $file $remoteTarget
@@ -69,13 +72,16 @@ try {
         }
     }
 
-    & ssh -i $SshKeyPath -p $SshPort "$SshUser@$SshHost" "find $RemoteDir -type d -exec chmod 755 {} \; && find $RemoteDir -type f -exec chmod 644 {} \; && chmod 755 $RemoteDir/js"
+    & ssh -i $SshKeyPath -p $SshPort "$SshUser@$SshHost" "find $quotedRemoteDir -type d -exec chmod 755 {} \; && find $quotedRemoteDir -type f -exec chmod 644 {} \; && chmod 755 $quotedRemoteDir/js"
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to normalize permissions on remote host."
     }
 
     Write-Host "Running production verify..."
     node "$ProjectDir/scripts/verify-production.mjs" $BaseUrl
+    if ($LASTEXITCODE -ne 0) {
+        throw "Production verification failed."
+    }
 
     Write-Host "Deploy completed."
 }

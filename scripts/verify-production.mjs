@@ -7,14 +7,14 @@ function toAbsolute(pathOrUrl) {
     return new URL(pathOrUrl, baseUrl).toString();
 }
 
-async function fetchWithCheck(url, expectedType = null) {
+async function fetchWithCheck(url, allowedTypes = []) {
     const res = await fetch(url, { redirect: 'follow' });
     if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${url}`);
     }
-    if (expectedType) {
-        const contentType = (res.headers.get('content-type') || '').toLowerCase();
-        if (!contentType.includes(expectedType)) {
+    if (allowedTypes.length) {
+        const contentType = (res.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+        if (!allowedTypes.includes(contentType)) {
             throw new Error(`Unexpected content-type "${contentType}" for ${url}`);
         }
     }
@@ -31,27 +31,31 @@ function findAsset(html, pattern, name) {
 
 async function main() {
     const indexUrl = toAbsolute('./');
-    const indexRes = await fetchWithCheck(indexUrl, 'text/html');
+    const indexRes = await fetchWithCheck(indexUrl, ['text/html']);
     const html = await indexRes.text();
 
     const stylePath = findAsset(html, /<link[^>]+href="([^"]*style(?:\.min)?\.css\?v=[^"]+)"/i, 'style.css');
+    const v3StylePath = findAsset(html, /<link[^>]+href="([^"]*style-v3\.css(?:\?[^"\s]+)?)"/i, 'style-v3.css');
     const appPath = findAsset(html, /<script[^>]+src="([^"]*js\/app\.js\?v=[^"]+)"/i, 'app.js');
 
+    const javascriptTypes = ['application/javascript', 'text/javascript'];
     const checks = [
-        [toAbsolute(stylePath), 'text/css'],
-        [toAbsolute(appPath), 'application/javascript'],
-        [toAbsolute('js/UIManager.js'), 'application/javascript'],
-        [toAbsolute('js/StorageManager.js'), 'application/javascript'],
-        [toAbsolute('js/RuleEngine.js'), 'application/javascript'],
-        [toAbsolute('js/AnalyticsManager.js'), 'application/javascript'],
-        [toAbsolute('js/PWAManager.js'), 'application/javascript'],
-        [toAbsolute('manifest.json'), null],
-        [toAbsolute('sw.js'), null],
-        [toAbsolute('icons/pwa-192.png'), 'image/png'],
-        [toAbsolute('icons/pwa-512.png'), 'image/png'],
-        [toAbsolute('icons/apple-touch-icon.png'), 'image/png'],
-        [toAbsolute('robots.txt'), 'text/plain'],
-        [toAbsolute('sitemap.xml'), 'text/xml']
+        [toAbsolute(stylePath), ['text/css']],
+        [toAbsolute(v3StylePath), ['text/css']],
+        [toAbsolute(appPath), javascriptTypes],
+        [toAbsolute('js/UIManager.js'), javascriptTypes],
+        [toAbsolute('js/StorageManager.js'), javascriptTypes],
+        [toAbsolute('js/RuleEngine.js'), javascriptTypes],
+        [toAbsolute('js/RuleSchema.js'), javascriptTypes],
+        [toAbsolute('js/AnalyticsManager.js'), javascriptTypes],
+        [toAbsolute('js/PWAManager.js'), javascriptTypes],
+        [toAbsolute('manifest.json')],
+        [toAbsolute('sw.js'), javascriptTypes],
+        [toAbsolute('icons/pwa-192.png'), ['image/png']],
+        [toAbsolute('icons/pwa-512.png'), ['image/png']],
+        [toAbsolute('icons/apple-touch-icon.png'), ['image/png']],
+        [toAbsolute('robots.txt'), ['text/plain']],
+        [toAbsolute('sitemap.xml'), ['application/xml', 'text/xml']]
     ];
 
     for (const [url, type] of checks) {
